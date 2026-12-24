@@ -1,0 +1,3 @@
+---
+confiance_registre_ca: /usr/local/share/ca-certificates/tp-backstage-ca.crt
+confiance_registre_est_noeud: "{{ inventory_hostname in groups['k3s_cluster'] }}"

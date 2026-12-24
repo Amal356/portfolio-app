@@ -1,0 +1,2 @@
+---
+docker_utilisateur: "{{ lookup('env', 'USER') }}"

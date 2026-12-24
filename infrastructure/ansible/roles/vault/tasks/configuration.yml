@@ -1,0 +1,107 @@
+---
+- name: Preparer l'acces a l'API Vault
+  ansible.builtin.set_fact:
+    vault_entetes:
+      X-Vault-Token: "{{ (lookup('ansible.builtin.file', vault_init_file) | from_json).root_token }}"
+  no_log: true
+
+- name: Lire les moteurs et authentifications existants
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/sys/{{ item }}"
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+  loop: [mounts, auth]
+  register: vault_existant
+  no_log: true
+
+- name: Activer le coffre de secrets (KV version 2)
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/sys/mounts/secret"
+    method: POST
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body: {type: kv, options: {version: "2"}}
+    status_code: 204
+  when: "'secret/' not in vault_existant.results[0].json.data"
+  changed_when: true
+  no_log: true
+
+- name: Activer les authentifications Kubernetes (pods) et AppRole (CI/CD)
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/sys/auth/{{ item }}"
+    method: POST
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body: {type: "{{ item }}"}
+    status_code: 204
+  loop: [kubernetes, approle]
+  when: (item + '/') not in vault_existant.results[1].json.data
+  changed_when: true
+  no_log: true
+
+- name: Relier Vault au cluster
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/auth/kubernetes/config"
+    method: POST
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body: {kubernetes_host: "https://kubernetes.default.svc"}
+    status_code: [200, 204]
+  no_log: true
+
+- name: Creer la politique de chaque application
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/sys/policies/acl/{{ vault_app }}"
+    method: PUT
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body:
+      policy: "{{ lookup('ansible.builtin.template', 'politique-app.hcl.j2') }}"
+    status_code: [200, 204]
+  loop: "{{ vault_applications }}"
+  loop_control:
+    loop_var: vault_app
+  no_log: true
+
+- name: Autoriser chaque application a s'authentifier
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/auth/kubernetes/role/{{ item }}"
+    method: POST
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body:
+      bound_service_account_names: "*"
+      bound_service_account_namespaces: "{{ item }}"
+      token_policies: ["{{ item }}"]
+      token_ttl: 1h
+    status_code: [200, 204]
+  loop: "{{ vault_applications }}"
+  no_log: true
+
+- name: Creer la politique CI/CD
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/sys/policies/acl/ci"
+    method: PUT
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body:
+      policy: "{{ lookup('ansible.builtin.template', 'politique-ci.hcl.j2') }}"
+    status_code: [200, 204]
+  no_log: true
+
+- name: Creer le role AppRole des pipelines
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/auth/approle/role/ci"
+    method: POST
+    headers: "{{ vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body: {token_policies: [ci], token_ttl: 30m}
+    status_code: [200, 204]
+  no_log: true

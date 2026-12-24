@@ -1,0 +1,117 @@
+---
+- name: Verifier le depot
+  ansible.builtin.assert:
+    that: runner_github_depot is match('https://github.com/[^/]+/[^/]+$')
+    fail_msg: "Ajoutez : -e runner_github_depot=https://github.com/NOM/DEPOT"
+    quiet: true
+
+- name: Creer le dossier du runner
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - "{{ runner_github_dossier }}"
+    - "{{ runner_github_cache }}"
+
+- name: Telecharger le runner officiel
+  ansible.builtin.get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ runner_github_version }}/{{ runner_github_archive }}"
+    dest: "{{ runner_github_cache }}/{{ runner_github_archive }}"
+    mode: "0640"
+  register: runner_github_telechargement
+  until: runner_github_telechargement is succeeded
+  retries: 5
+  delay: 10
+
+- name: Extraire le runner
+  ansible.builtin.unarchive:
+    src: "{{ runner_github_cache }}/{{ runner_github_archive }}"
+    dest: "{{ runner_github_dossier }}"
+    remote_src: true
+    creates: "{{ runner_github_dossier }}/config.sh"
+
+- name: Installer les dependances du runner
+  ansible.builtin.command: "{{ runner_github_dossier }}/bin/installdependencies.sh"
+  args:
+    creates: "{{ runner_github_dossier }}/.runner"
+  become: true
+
+- name: Chercher si le runner est deja relie
+  ansible.builtin.stat:
+    path: "{{ runner_github_dossier }}/.runner"
+  register: runner_github_existant
+
+- name: Demander un jeton d'inscription a GitHub
+  when: runner_github_jeton | length == 0
+  block:
+    - name: Lire l'acces a GitHub dans Vault
+      ansible.builtin.include_role:
+        name: vault
+        tasks_from: lire
+      vars:
+        vault_chemin: backstage/github
+
+    # Depot public : personne d'exterieur ne lance un pipeline sans accord
+    - name: Exiger un accord pour les contributeurs externes
+      ansible.builtin.uri:
+        url: "{{ runner_github_api }}/actions/permissions/fork-pr-contributor-approval"
+        method: PUT
+        headers: {Authorization: "Bearer {{ vault_lu.token }}", Accept: application/vnd.github+json}
+        body_format: json
+        body: {approval_policy: all_external_contributors}
+        # 422 : depot prive, le reglage n'existe pas
+        status_code: [204, 422]
+      no_log: true
+
+    - name: Creer le jeton d'inscription
+      ansible.builtin.uri:
+        url: "{{ runner_github_api }}/actions/runners/registration-token"
+        method: POST
+        headers: {Authorization: "Bearer {{ vault_lu.token }}", Accept: application/vnd.github+json}
+        status_code: 201
+      register: runner_github_inscription
+      when: not runner_github_existant.stat.exists
+      no_log: true
+
+- name: Relier le runner au depot
+  ansible.builtin.command:
+    argv:
+      - ./config.sh
+      - --unattended
+      - --replace
+      - --url
+      - "{{ runner_github_depot }}"
+      - --token
+      - "{{ runner_github_jeton or (runner_github_inscription.json | default({})).token | default('') }}"
+      - --name
+      - tp-admin
+      - --labels
+      - tp-admin
+    chdir: "{{ runner_github_dossier }}"
+    creates: "{{ runner_github_dossier }}/.runner"
+  register: runner_github_liaison
+  failed_when: false
+  no_log: true
+
+- name: Verifier que GitHub a accepte le runner
+  ansible.builtin.assert:
+    that: runner_github_liaison.rc | default(0) == 0
+    fail_msg: >-
+      GitHub a refuse l'inscription. Le jeton dure une heure :
+      rechargez la page New self-hosted runner et recopiez le nouveau.
+    quiet: true
+
+- name: Installer le runner comme service
+  ansible.builtin.command:
+    cmd: "./svc.sh install {{ lookup('env', 'USER') }}"
+    chdir: "{{ runner_github_dossier }}"
+    creates: "{{ runner_github_dossier }}/.service"
+  become: true
+
+- name: Demarrer le runner
+  ansible.builtin.command:
+    cmd: ./svc.sh start
+    chdir: "{{ runner_github_dossier }}"
+  become: true
+  changed_when: false

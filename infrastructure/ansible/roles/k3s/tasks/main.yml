@@ -1,0 +1,6 @@
+---
+- name: Preparer le systeme
+  ansible.builtin.import_tasks: prerequis.yml
+
+- name: Installer K3s
+  ansible.builtin.import_tasks: installation.yml

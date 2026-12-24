@@ -1,0 +1,18 @@
+# Les pods doivent aussi savoir resoudre *.{{ domaine }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  tp.server: |
+    {{ domaine }}:53 {
+        errors
+        cache 30
+        template IN A {{ domaine }} {
+            answer "{% raw %}{{ .Name }}{% endraw %} 60 IN A {{ ingress_ip }}"
+        }
+        template IN AAAA {{ domaine }} {
+            rcode NOERROR
+        }
+    }

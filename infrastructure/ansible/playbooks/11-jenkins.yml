@@ -1,0 +1,9 @@
+---
+# ansible-playbook playbooks/11-jenkins.yml
+#   -e '{"jenkins_pipelines": [{"nom": "portfolio", "depot": "https://github.com/NOM/DEPOT.git"}]}'
+- name: Deployer Jenkins
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - jenkins

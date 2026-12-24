@@ -1,0 +1,23 @@
+---
+- name: Creer l'espace de noms de SonarQube
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ sonarqube_namespace }}"
+
+- name: Deployer SonarQube et sa base PostgreSQL
+  kubernetes.core.k8s:
+    template: sonarqube.yaml.j2
+  no_log: true
+
+- name: Attendre que SonarQube demarre
+  ansible.builtin.uri:
+    url: "{{ sonarqube_url }}/api/system/status"
+    ca_path: "{{ pki_ca_cert }}"
+  register: sonarqube_etat
+  until: sonarqube_etat.status == 200 and sonarqube_etat.json.status == 'UP'
+  retries: 120
+  delay: 10
+
+- name: Configurer SonarQube
+  ansible.builtin.import_tasks: configuration.yml

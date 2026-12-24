@@ -1,0 +1,13 @@
+---
+application_nom: portfolio
+# Adresse HTTPS du depot Git, fournie au lancement (-e application_depot=...)
+application_depot: ""
+application_branche: main
+application_environnement: dev
+# Comptes Harbor limites au projet de l'application
+application_robots:
+  - nom: lecture
+    droits: [pull]
+  - nom: ci
+    droits: [pull, push]
+application_jeton_admin: "{{ lookup('ansible.builtin.password', secrets_dir + '/' + application_nom + '-admin-token', length=32, chars=['ascii_letters', 'digits']) }}"

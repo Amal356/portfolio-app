@@ -1,0 +1,39 @@
+---
+- name: Chercher le compte Harbor deja cree
+  ansible.builtin.stat:
+    path: "{{ secrets_dir }}/harbor-robot-{{ application_nom }}-{{ application_robot.nom }}.json"
+  register: application_robot_fichier
+
+- name: Creer le compte Harbor
+  ansible.builtin.uri:
+    url: "https://{{ registre_harbor }}/api/v2.0/robots"
+    method: POST
+    ca_path: "{{ pki_ca_cert }}"
+    user: admin
+    password: "{{ lookup('ansible.builtin.file', secrets_dir + '/harbor-admin') }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: "{{ application_robot.nom }}"
+      description: Cree par Ansible
+      level: project
+      duration: -1
+      permissions: "{{ application_robot_droits }}"
+    status_code: 201
+  vars:
+    application_robot_droits:
+      - kind: project
+        namespace: "{{ application_nom }}"
+        access: "{{ application_robot.droits | map('community.general.dict_kv', 'action') | map('combine', {'resource': 'repository'}) | list }}"
+  register: application_robot_cree
+  when: not application_robot_fichier.stat.exists
+  changed_when: true
+  no_log: true
+
+- name: Conserver l'acces hors du depot Git
+  ansible.builtin.copy:
+    content: "{{ {'name': application_robot_cree.json.name, 'secret': application_robot_cree.json.secret} | to_json }}"
+    dest: "{{ secrets_dir }}/harbor-robot-{{ application_nom }}-{{ application_robot.nom }}.json"
+    mode: "0600"
+  when: application_robot_cree is not skipped
+  no_log: true

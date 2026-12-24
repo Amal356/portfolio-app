@@ -1,0 +1,22 @@
+---
+- name: Deployer Tempo (stockage des traces)
+  kubernetes.core.helm:
+    name: tempo
+    chart_ref: tempo
+    chart_repo_url: https://grafana-community.github.io/helm-charts
+    chart_version: "{{ opentelemetry_tempo_chart_version }}"
+    release_namespace: "{{ opentelemetry_namespace }}"
+    values: "{{ lookup('ansible.builtin.template', 'tempo.yaml.j2') | from_yaml }}"
+    wait: true
+    timeout: 15m
+
+- name: Deployer le collecteur OpenTelemetry
+  kubernetes.core.helm:
+    name: otel-collector
+    chart_ref: opentelemetry-collector
+    chart_repo_url: https://open-telemetry.github.io/opentelemetry-helm-charts
+    chart_version: "{{ opentelemetry_collector_chart_version }}"
+    release_namespace: "{{ opentelemetry_namespace }}"
+    values: "{{ lookup('ansible.builtin.template', 'collector.yaml.j2') | from_yaml }}"
+    wait: true
+    timeout: 15m

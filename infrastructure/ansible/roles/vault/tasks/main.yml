@@ -1,0 +1,42 @@
+---
+# Pas de "wait" : le pod n'est pret qu'une fois Vault descelle
+- name: Deployer Vault avec Helm
+  kubernetes.core.helm:
+    name: vault
+    chart_ref: vault
+    chart_repo_url: https://helm.releases.hashicorp.com
+    chart_version: "{{ vault_chart_version }}"
+    release_namespace: "{{ vault_namespace }}"
+    create_namespace: true
+    values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+
+# Le chart ne redemarre jamais Vault de lui-meme : on le fait si ses reglages ont change
+- name: Chercher la version voulue des reglages de Vault
+  ansible.builtin.command: >-
+    kubectl -n {{ vault_namespace }} get statefulset vault
+    -o jsonpath={.metadata.generation}/{.status.observedGeneration}/{.status.updateRevision}
+  register: vault_voulu
+  until: vault_voulu.stdout.split('/')[0] == vault_voulu.stdout.split('/')[1]
+  retries: 12
+  delay: 5
+  changed_when: false
+
+- name: Chercher la version en marche
+  ansible.builtin.command: >-
+    kubectl -n {{ vault_namespace }} get pod vault-0 --ignore-not-found
+    -o jsonpath={.metadata.labels.controller-revision-hash}
+  register: vault_en_marche
+  changed_when: false
+
+- name: Redemarrer Vault avec ses nouveaux reglages (les donnees restent sur le disque)
+  ansible.builtin.command: kubectl -n {{ vault_namespace }} delete pod vault-0 --timeout=120s
+  when:
+    - vault_en_marche.stdout | length > 0
+    - vault_en_marche.stdout != vault_voulu.stdout.split('/')[2]
+  changed_when: true
+
+- name: Initialiser et desceller Vault
+  ansible.builtin.import_tasks: descellement.yml
+
+- name: Configurer Vault
+  ansible.builtin.import_tasks: configuration.yml

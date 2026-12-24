@@ -1,0 +1,44 @@
+openapi: 3.0.3
+info:
+  title: portfolio
+  version: 1.0.0
+paths:
+  /api/profil:
+    get:
+      summary: Lire le profil affiché
+      responses: {"200": {description: Profil}}
+  /api/projets:
+    get:
+      summary: Lister les projets
+      responses: {"200": {description: Liste des projets}}
+  /api/info:
+    get:
+      summary: Version, pod et nœud qui répondent
+      responses: {"200": {description: Informations d'exécution}}
+  /api/contact:
+    post:
+      summary: Envoyer un message
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nom, email, message]
+              properties:
+                nom: {type: string, minLength: 2, maxLength: 100}
+                email: {type: string, format: email}
+                message: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        "201": {description: Message reçu}
+        "400": {description: Un champ est invalide}
+  /api/messages:
+    get:
+      summary: Lire les messages (jeton administrateur gardé dans Vault)
+      security: [{jeton: []}]
+      responses:
+        "200": {description: Messages}
+        "401": {description: Jeton invalide}
+components:
+  securitySchemes:
+    jeton: {type: http, scheme: bearer}

@@ -1,0 +1,3 @@
+---
+argocd_chart_version: 10.20.12
+argocd_namespace: argocd

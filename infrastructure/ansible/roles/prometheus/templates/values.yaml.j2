@@ -1,0 +1,82 @@
+# Genere par Ansible (role prometheus)
+fullnameOverride: kps
+
+# Les alertes passent par Slack (ArgoCD et pipelines) : pas d'Alertmanager
+alertmanager:
+  enabled: false
+
+# K3s regroupe ces composants dans un seul processus
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+kubeEtcd: {enabled: false}
+defaultRules:
+  rules:
+    alertmanager: false
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+
+prometheusOperator:
+  tls: {enabled: false}
+  admissionWebhooks: {enabled: false}
+  resources:
+    requests: {cpu: 10m, memory: 48Mi}
+
+prometheus:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts: [prometheus.{{ domaine }}]
+    paths: [/]
+  prometheusSpec:
+    scrapeInterval: 30s
+    retention: 2d
+    retentionSize: 3GB
+    # Recoit les metriques calculees par OpenTelemetry
+    enableRemoteWriteReceiver: true
+    # Decouvre les ServiceMonitor de toutes les applications
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 50m, memory: 300Mi}
+      limits: {memory: 900Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 4Gi
+
+grafana:
+  fullnameOverride: grafana
+  admin:
+    existingSecret: grafana-admin
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts: [grafana.{{ domaine }}]
+  grafana.ini:
+    server:
+      root_url: https://grafana.{{ domaine }}
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+  sidecar:
+    datasources:
+      alertmanager: {enabled: false}
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.{{ prometheus_namespace }}.svc:3200
+      jsonData:
+        # Carte des appels entre microservices
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true

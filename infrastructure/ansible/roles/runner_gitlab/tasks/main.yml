@@ -1,0 +1,121 @@
+---
+- name: Verifier le depot
+  ansible.builtin.assert:
+    that: runner_gitlab_depot is match(runner_gitlab_hote + '/[^/]+/.+$')
+    fail_msg: "Ajoutez : -e runner_gitlab_depot=https://gitlab.com/NOM/DEPOT"
+    quiet: true
+
+- name: Creer le dossier du runner
+  ansible.builtin.file:
+    path: "{{ runner_gitlab_dossier }}"
+    state: directory
+    mode: "0750"
+
+- name: Telecharger le runner officiel
+  ansible.builtin.get_url:
+    url: "https://s3.dualstack.us-east-1.amazonaws.com/gitlab-runner-downloads/{{ runner_gitlab_version }}/binaries/gitlab-runner-linux-amd64"
+    dest: /usr/local/bin/gitlab-runner
+    mode: "0755"
+  become: true
+  register: runner_gitlab_telechargement
+  until: runner_gitlab_telechargement is succeeded
+  retries: 5
+  delay: 10
+
+# Ce fichier efface l'ecran a la deconnexion et fait echouer chaque job
+- name: Neutraliser le nettoyage de l'ecran a la deconnexion
+  ansible.builtin.copy:
+    content: "# Vide par Ansible : l'original faisait echouer les jobs du runner GitLab\n"
+    dest: "{{ lookup('env', 'HOME') }}/.bash_logout"
+    mode: "0644"
+    backup: true
+
+- name: Lire l'acces a GitLab dans Vault
+  ansible.builtin.include_role:
+    name: vault
+    tasks_from: lire
+  vars:
+    vault_chemin: backstage/gitlab
+
+- name: Lire le projet
+  ansible.builtin.uri:
+    url: "{{ runner_gitlab_hote }}/api/v4/projects/{{ runner_gitlab_projet }}"
+    headers: {PRIVATE-TOKEN: "{{ vault_lu.token }}"}
+  register: runner_gitlab_infos
+  no_log: true
+
+# Le pipeline ecrit la nouvelle version dans gitops/ avec son jeton temporaire
+- name: Autoriser le pipeline a ecrire dans son propre depot
+  ansible.builtin.uri:
+    url: "{{ runner_gitlab_hote }}/api/v4/projects/{{ runner_gitlab_infos.json.id }}"
+    method: PUT
+    headers: {PRIVATE-TOKEN: "{{ vault_lu.token }}"}
+    body_format: json
+    body: {ci_push_repository_for_job_token_allowed: true, shared_runners_enabled: false}
+  no_log: true
+
+- name: Chercher si le runner est deja relie
+  ansible.builtin.command: grep -qF "tp-admin-{{ runner_gitlab_infos.json.id }}" {{ runner_gitlab_config }}
+  register: runner_gitlab_existant
+  changed_when: false
+  failed_when: false
+
+- name: Relier le runner au projet
+  when: runner_gitlab_existant.rc != 0
+  block:
+    - name: Declarer le runner dans GitLab
+      ansible.builtin.uri:
+        url: "{{ runner_gitlab_hote }}/api/v4/user/runners"
+        method: POST
+        headers: {PRIVATE-TOKEN: "{{ vault_lu.token }}"}
+        body_format: json
+        body:
+          runner_type: project_type
+          project_id: "{{ runner_gitlab_infos.json.id }}"
+          description: tp-admin
+          tag_list: tp-admin
+          maximum_timeout: 5400
+        status_code: 201
+      register: runner_gitlab_declare
+      no_log: true
+
+    - name: Enregistrer le runner sur cette machine
+      ansible.builtin.command:
+        argv:
+          - gitlab-runner
+          - register
+          - --non-interactive
+          - --config
+          - "{{ runner_gitlab_config }}"
+          - --url
+          - "{{ runner_gitlab_hote }}"
+          - --token
+          - "{{ runner_gitlab_declare.json.token }}"
+          - --executor
+          - shell
+          - --name
+          - "tp-admin-{{ runner_gitlab_infos.json.id }}"
+      changed_when: true
+      no_log: true
+
+- name: Installer le runner comme service
+  ansible.builtin.command:
+    argv:
+      - gitlab-runner
+      - install
+      - --user
+      - "{{ lookup('env', 'USER') }}"
+      - --working-directory
+      - "{{ runner_gitlab_dossier }}"
+      - --config
+      - "{{ runner_gitlab_config }}"
+    creates: /etc/systemd/system/gitlab-runner.service
+  become: true
+
+- name: Demarrer le runner
+  ansible.builtin.systemd_service:
+    name: gitlab-runner
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true

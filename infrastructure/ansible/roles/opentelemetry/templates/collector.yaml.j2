@@ -1,0 +1,43 @@
+# Genere par Ansible (role opentelemetry)
+# Applications --OTLP--> Collector --> Tempo (traces)
+#                                 \--> Prometheus (carte des services, latences)
+fullnameOverride: otel-collector
+mode: deployment
+image:
+  # Version "contrib" : contient service_graph et span_metrics
+  repository: otel/opentelemetry-collector-contrib
+resources:
+  requests: {cpu: 25m, memory: 96Mi}
+  limits: {memory: 256Mi}
+ports:
+  jaeger-compact: {enabled: false}
+  jaeger-thrift: {enabled: false}
+  jaeger-grpc: {enabled: false}
+  zipkin: {enabled: false}
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  connectors:
+    service_graph: {}
+    span_metrics:
+      metrics_flush_interval: 15s
+  exporters:
+    otlp_grpc/tempo:
+      endpoint: tempo.{{ opentelemetry_namespace }}.svc:4317
+      tls: {insecure: true}
+    prometheus_remote_write:
+      endpoint: {{ opentelemetry_prometheus_url }}/api/v1/write
+      tls: {insecure: true}
+  service:
+    pipelines:
+      logs: null
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_grpc/tempo, service_graph, span_metrics]
+      metrics:
+        receivers: [otlp, service_graph, span_metrics]
+        processors: [memory_limiter, batch]
+        exporters: [prometheus_remote_write]

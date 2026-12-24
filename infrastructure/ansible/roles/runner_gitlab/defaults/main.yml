@@ -1,0 +1,7 @@
+---
+runner_gitlab_version: v19.6.2
+runner_gitlab_depot: ""
+runner_gitlab_hote: https://gitlab.com
+runner_gitlab_projet: "{{ runner_gitlab_depot | regex_replace('^https://[^/]+/', '') | replace('/', '%2F') }}"
+runner_gitlab_dossier: "{{ lookup('env', 'HOME') }}/runners/gitlab"
+runner_gitlab_config: "{{ runner_gitlab_dossier }}/config.toml"

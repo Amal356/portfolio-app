@@ -1,0 +1,8 @@
+---
+# ansible-playbook playbooks/05-application.yml -e application_depot=https://github.com/NOM/DEPOT.git
+- name: Deployer l'application avec ArgoCD
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - application

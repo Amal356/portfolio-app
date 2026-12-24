@@ -1,0 +1,64 @@
+---
+- name: Installer kubectl {{ outils_admin_kubectl_version }}
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ outils_admin_kubectl_version }}/bin/linux/amd64/kubectl"
+    checksum: "sha256:https://dl.k8s.io/release/{{ outils_admin_kubectl_version }}/bin/linux/amd64/kubectl.sha256"
+    dest: /usr/local/bin/kubectl
+    mode: "0755"
+  become: true
+
+- name: Installer les bibliotheques Python utilisees par Ansible
+  ansible.builtin.apt:
+    name:
+      - python3-kubernetes
+      - python3-cryptography
+      - python3-yaml
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+- name: Telecharger Helm {{ outils_admin_helm_version }}
+  ansible.builtin.get_url:
+    url: "https://get.helm.sh/{{ outils_admin_helm_archive }}"
+    checksum: "sha256:https://get.helm.sh/{{ outils_admin_helm_archive }}.sha256sum"
+    dest: "/opt/{{ outils_admin_helm_archive }}"
+    mode: "0644"
+  become: true
+
+- name: Installer Helm
+  ansible.builtin.unarchive:
+    src: "/opt/{{ outils_admin_helm_archive }}"
+    dest: /usr/local/bin
+    remote_src: true
+    include:
+      - linux-amd64/helm
+    extra_opts:
+      - --strip-components=1
+    owner: root
+    group: root
+  become: true
+
+- name: Lire le kubeconfig du master
+  ansible.builtin.slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  delegate_to: "{{ groups['k3s_server'][0] }}"
+  become: true
+  register: outils_admin_kubeconfig_src
+  no_log: true
+
+- name: Creer le dossier .kube
+  ansible.builtin.file:
+    path: "{{ outils_admin_kubeconfig | dirname }}"
+    state: directory
+    mode: "0700"
+  become: false
+
+- name: Installer le kubeconfig
+  ansible.builtin.copy:
+    content: "{{ outils_admin_kubeconfig_src.content | b64decode | replace('127.0.0.1', k3s_server_ip) }}"
+    dest: "{{ outils_admin_kubeconfig }}"
+    mode: "0600"
+  become: false
+  diff: false
+  no_log: true

@@ -1,0 +1,107 @@
+apiVersion: v1
+kind: Secret
+metadata: {name: sonarqube-db, namespace: {{ sonarqube_namespace }}}
+stringData:
+  password: "{{ sonarqube_db_password }}"
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sonarqube-db, namespace: {{ sonarqube_namespace }}}
+spec:
+  selector: {app: sonarqube-db}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: sonarqube-db, namespace: {{ sonarqube_namespace }}}
+spec:
+  serviceName: sonarqube-db
+  selector: {matchLabels: {app: sonarqube-db}}
+  template:
+    metadata: {labels: {app: sonarqube-db}}
+    spec:
+      containers:
+        - name: postgres
+          image: {{ sonarqube_postgres_image }}
+          env:
+            - {name: POSTGRES_DB, value: sonarqube}
+            - {name: POSTGRES_USER, value: sonarqube}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: sonarqube-db, key: password}}
+          ports: [{containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -U, sonarqube]}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {memory: 256Mi}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sonarqube, namespace: {{ sonarqube_namespace }}}
+spec:
+  selector: {app: sonarqube}
+  ports: [{name: http, port: 9000}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: sonarqube, namespace: {{ sonarqube_namespace }}}
+spec:
+  serviceName: sonarqube
+  selector: {matchLabels: {app: sonarqube}}
+  template:
+    metadata: {labels: {app: sonarqube}}
+    spec:
+      securityContext: {runAsUser: 1000, runAsGroup: 0, fsGroup: 0}
+      containers:
+        - name: sonarqube
+          image: {{ sonarqube_image }}
+          env:
+            - {name: SONAR_JDBC_URL, value: "jdbc:postgresql://sonarqube-db:5432/sonarqube"}
+            - {name: SONAR_JDBC_USERNAME, value: sonarqube}
+            - name: SONAR_JDBC_PASSWORD
+              valueFrom: {secretKeyRef: {name: sonarqube-db, key: password}}
+            - {name: SONAR_CORE_SERVERBASEURL, value: "{{ sonarqube_url }}"}
+            - {name: SONAR_TELEMETRY_ENABLE, value: "false"}
+            # Memoire reduite au minimum utile pour un petit projet
+            - {name: SONAR_WEB_JAVAOPTS, value: "-Xms128m -Xmx384m"}
+            - {name: SONAR_CE_JAVAOPTS, value: "-Xms128m -Xmx384m"}
+            - {name: SONAR_SEARCH_JAVAOPTS, value: "-Xms384m -Xmx384m"}
+          ports: [{name: http, containerPort: 9000}]
+          startupProbe:
+            httpGet: {path: /api/system/status, port: http}
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: {path: /api/system/status, port: http}
+            periodSeconds: 15
+          resources:
+            # La demande elevee oblige Kubernetes a choisir un noeud assez libre
+            requests: {cpu: 100m, memory: 1300Mi}
+            limits: {memory: 2000Mi}
+          volumeMounts: [{name: data, mountPath: /opt/sonarqube/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 3Gi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: sonarqube, namespace: {{ sonarqube_namespace }}}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: sonarqube.{{ domaine }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: sonarqube, port: {name: http}}}

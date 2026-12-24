@@ -1,0 +1,28 @@
+---
+# Variables communes a toute la plateforme
+k3s_version: v1.37.4+k3s1
+k3s_server_ip: 192.168.56.201
+# Carte host-only : la carte NAT a la meme IP (10.0.2.15) sur toutes les VM,
+# elle ne peut donc pas servir a la communication entre les noeuds.
+k3s_interface: enp0s8
+
+# --- Acces aux outils (Traefik, HTTPS avec notre propre autorite) ---
+domaine: tp.lan
+ingress_ip: 192.168.56.201
+# Hors du depot Git : mots de passe generes et cles privees
+secrets_dir: "{{ lookup('env', 'HOME') }}/.tp-secrets"
+pki_ca_cert: "{{ secrets_dir }}/pki/ca.crt"
+registre_harbor: "harbor.{{ domaine }}"
+# Applications hebergees : projets Harbor et SonarQube, secrets Vault, adresses
+applications:
+  - portfolio
+sous_domaines: "{{ sous_domaines_outils + applications }}"
+sous_domaines_outils:
+  - harbor
+  - argocd
+  - vault
+  - jenkins
+  - sonarqube
+  - grafana
+  - prometheus
+  - backstage

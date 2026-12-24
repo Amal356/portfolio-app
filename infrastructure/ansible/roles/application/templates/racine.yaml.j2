@@ -1,0 +1,27 @@
+# Application racine : elle cree les autres a partir du dossier gitops/ du depot
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ application_nom }}
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: {{ application_depot }}
+    targetRevision: {{ application_branche }}
+    path: gitops
+    helm:
+      parameters:
+        - name: depot
+          value: {{ application_depot }}
+        - name: branche
+          value: {{ application_branche }}
+        - name: environnement
+          value: {{ application_environnement }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

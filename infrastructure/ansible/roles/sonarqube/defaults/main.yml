@@ -1,0 +1,10 @@
+---
+sonarqube_image: sonarqube:26.12.0.136340-community
+sonarqube_postgres_image: postgres:17-alpine
+sonarqube_namespace: sonarqube
+sonarqube_url: "https://sonarqube.{{ domaine }}"
+sonarqube_projets: "{{ applications }}"
+sonarqube_db_password: "{{ lookup('ansible.builtin.password', secrets_dir + '/sonarqube-db', length=24, chars=['ascii_letters', 'digits']) }}"
+# SonarQube exige aussi un caractere special : on le garantit avec un suffixe
+sonarqube_admin_base: "{{ lookup('ansible.builtin.password', secrets_dir + '/sonarqube-admin.base', length=20, chars=['ascii_letters', 'digits']) }}"
+sonarqube_admin_password: "{{ sonarqube_admin_base }}-Aa1"

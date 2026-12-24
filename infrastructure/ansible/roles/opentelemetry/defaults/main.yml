@@ -1,0 +1,5 @@
+---
+opentelemetry_tempo_chart_version: 3.2.2
+opentelemetry_collector_chart_version: 0.185.0
+opentelemetry_namespace: monitoring
+opentelemetry_prometheus_url: "http://kps-prometheus.{{ opentelemetry_namespace }}.svc:9090"

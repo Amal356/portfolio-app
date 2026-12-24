@@ -1,0 +1,3 @@
+---
+pki_dir: "{{ secrets_dir }}/pki"
+pki_nom_ca: TP Backstage CA

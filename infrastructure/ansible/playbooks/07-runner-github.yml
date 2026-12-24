@@ -1,0 +1,11 @@
+---
+# ansible-playbook playbooks/07-runner-github.yml -e runner_github_depot=https://github.com/NOM/DEPOT
+# Le jeton d'inscription est demande a GitHub avec l'acces range dans Vault :
+#   bash ~/idp-platform/outils/ajouter-secret.sh github
+- name: Installer le runner GitHub Actions
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - acces_ci
+    - runner_github

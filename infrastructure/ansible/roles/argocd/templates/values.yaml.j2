@@ -1,0 +1,59 @@
+# Genere par Ansible (role argocd)
+global:
+  domain: argocd.{{ domaine }}
+
+configs:
+  params:
+    # HTTPS est gere par Traefik
+    server.insecure: true
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+
+# Composants inutiles pour ce TP : on economise la RAM
+dex:
+  enabled: false
+applicationSet:
+  replicas: 0
+{% if (vault_lu | default({})).webhook is defined %}
+
+# Un message Slack par version deployee
+notifications:
+  secret:
+    items:
+      slack-webhook: "{{ vault_lu.webhook }}"
+  notifiers:
+    service.webhook.slack: |
+      url: $slack-webhook
+      headers:
+        - name: Content-Type
+          value: application/json
+  subscriptions:
+    - recipients: [slack]
+      triggers: [deploiement-reussi, deploiement-echoue]
+{% raw %}
+  templates:
+    template.deploiement-reussi: |
+      webhook:
+        slack:
+          method: POST
+          body: |
+            {"text": ":rocket: Deploiement reussi (ArgoCD)\nApplication : *{{.app.metadata.name}}* | Commit : `{{.app.status.operationState.syncResult.revision | trunc 8}}`"}
+    template.deploiement-echoue: |
+      webhook:
+        slack:
+          method: POST
+          body: |
+            {"text": ":x: Deploiement en echec (ArgoCD)\nApplication : *{{.app.metadata.name}}* | Etat : {{.app.status.operationState.phase}} / {{.app.status.health.status}}"}
+{% endraw %}
+  triggers:
+    trigger.deploiement-reussi: |
+      - when: app.status.operationState.phase == 'Succeeded' and app.status.health.status == 'Healthy'
+        oncePer: app.status.operationState.syncResult.revision
+        send: [deploiement-reussi]
+    trigger.deploiement-echoue: |
+      - when: app.status.operationState.phase in ['Error', 'Failed'] or app.status.health.status == 'Degraded'
+        send: [deploiement-echoue]
+{% endif %}

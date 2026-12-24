@@ -1,0 +1,59 @@
+---
+- name: Creer le dossier des secrets
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ secrets_dir }}"
+    - "{{ pki_dir }}"
+
+- name: Generer les cles privees
+  community.crypto.openssl_privatekey:
+    path: "{{ pki_dir }}/{{ item }}.key"
+    type: ECC
+    curve: secp256r1
+    mode: "0600"
+  loop: [ca, wildcard]
+
+- name: Preparer la demande de certificat de l'autorite
+  community.crypto.openssl_csr:
+    path: "{{ pki_dir }}/ca.csr"
+    privatekey_path: "{{ pki_dir }}/ca.key"
+    common_name: "{{ pki_nom_ca }}"
+    basic_constraints: ["CA:TRUE"]
+    basic_constraints_critical: true
+    key_usage: [keyCertSign, cRLSign]
+    key_usage_critical: true
+    use_common_name_for_san: false
+    mode: "0600"
+
+- name: Creer le certificat de l'autorite
+  community.crypto.x509_certificate:
+    path: "{{ pki_ca_cert }}"
+    csr_path: "{{ pki_dir }}/ca.csr"
+    privatekey_path: "{{ pki_dir }}/ca.key"
+    provider: selfsigned
+    selfsigned_not_after: "+3650d"
+    mode: "0644"
+
+- name: Preparer la demande de certificat des outils
+  community.crypto.openssl_csr:
+    path: "{{ pki_dir }}/wildcard.csr"
+    privatekey_path: "{{ pki_dir }}/wildcard.key"
+    common_name: "*.{{ domaine }}"
+    subject_alt_name:
+      - "DNS:*.{{ domaine }}"
+      - "DNS:{{ domaine }}"
+    extended_key_usage: [serverAuth]
+    mode: "0600"
+
+- name: Signer le certificat des outils
+  community.crypto.x509_certificate:
+    path: "{{ pki_dir }}/wildcard.crt"
+    csr_path: "{{ pki_dir }}/wildcard.csr"
+    provider: ownca
+    ownca_path: "{{ pki_ca_cert }}"
+    ownca_privatekey_path: "{{ pki_dir }}/ca.key"
+    ownca_not_after: "+800d"
+    mode: "0644"

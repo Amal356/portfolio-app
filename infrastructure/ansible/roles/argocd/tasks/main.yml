@@ -1,0 +1,31 @@
+---
+# Au premier passage, Vault n'existe pas encore : ArgoCD s'installe sans Slack
+- name: Lire l'adresse Slack dans Vault
+  ansible.builtin.include_role:
+    name: vault
+    tasks_from: lire
+  vars:
+    vault_chemin: ci/slack
+  when: (secrets_dir + '/vault-init.json') is file
+
+- name: Deployer ArgoCD avec Helm
+  kubernetes.core.helm:
+    name: argocd
+    chart_ref: argo-cd
+    chart_repo_url: https://argoproj.github.io/argo-helm
+    chart_version: "{{ argocd_chart_version }}"
+    release_namespace: "{{ argocd_namespace }}"
+    create_namespace: true
+    values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+    wait: true
+    timeout: 15m
+  no_log: true
+
+- name: Attendre qu'ArgoCD reponde
+  ansible.builtin.uri:
+    url: "https://argocd.{{ domaine }}/healthz"
+    ca_path: "{{ pki_ca_cert }}"
+  register: argocd_sante
+  until: argocd_sante.status == 200
+  retries: 30
+  delay: 5

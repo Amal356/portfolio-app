@@ -1,0 +1,83 @@
+---
+- name: Verifier l'adresse du depot Git
+  ansible.builtin.assert:
+    that: application_depot is match('https://')
+    fail_msg: "Ajoutez : -e application_depot=https://github.com/VOTRE_NOM/VOTRE_DEPOT.git"
+    quiet: true
+
+- name: Attendre que Harbor soit pret
+  ansible.builtin.uri:
+    url: "https://{{ registre_harbor }}/api/v2.0/health"
+    ca_path: "{{ pki_ca_cert }}"
+  register: application_harbor
+  until: application_harbor.status == 200 and application_harbor.json.status == 'healthy'
+  retries: 60
+  delay: 10
+
+# Les premiers comptes, crees pour "portfolio", n'avaient pas le nom de l'application
+- name: Reprendre les comptes Harbor deja crees
+  ansible.builtin.copy:
+    src: "{{ secrets_dir }}/harbor-robot-{{ item }}.json"
+    dest: "{{ secrets_dir }}/harbor-robot-{{ application_nom }}-{{ item }}.json"
+    mode: "0600"
+    force: false
+  loop: "{{ application_robots | map(attribute='nom') }}"
+  when:
+    - application_nom == 'portfolio'
+    - (secrets_dir + '/harbor-robot-' + item + '.json') is file
+  no_log: true
+
+- name: Preparer les acces a Harbor
+  ansible.builtin.include_tasks: robot.yml
+  loop: "{{ application_robots }}"
+  loop_control:
+    loop_var: application_robot
+    label: "{{ application_robot.nom }}"
+
+- name: Creer l'espace de noms de l'application
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ application_nom }}"
+
+- name: Permettre au cluster de telecharger les images privees
+  kubernetes.core.k8s:
+    template: harbor-pull.yaml.j2
+  no_log: true
+
+- name: Lire l'acces a Vault
+  ansible.builtin.set_fact:
+    application_vault_entetes:
+      X-Vault-Token: "{{ (lookup('ansible.builtin.file', secrets_dir + '/vault-init.json') | from_json).root_token }}"
+  no_log: true
+
+# cas=0 : ecrit seulement si le secret n'existe pas encore
+- name: Centraliser les secrets dans Vault
+  ansible.builtin.uri:
+    url: "https://vault.{{ domaine }}/v1/secret/data/{{ item.chemin }}"
+    method: POST
+    headers: "{{ application_vault_entetes }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body:
+      options: {cas: 0}
+      data: "{{ item.data }}"
+    status_code: [200, 400]
+  loop:
+    - chemin: "{{ application_nom }}"
+      data:
+        admin_token: "{{ application_jeton_admin }}"
+    - chemin: "ci/harbor-{{ application_nom }}"
+      data:
+        username: "{{ (lookup('ansible.builtin.file', secrets_dir + '/harbor-robot-' + application_nom + '-ci.json') | from_json).name }}"
+        password: "{{ (lookup('ansible.builtin.file', secrets_dir + '/harbor-robot-' + application_nom + '-ci.json') | from_json).secret }}"
+  register: application_secret
+  changed_when: application_secret.status == 200
+  failed_when: >-
+    application_secret.status != 200 and
+    'check-and-set' not in (application_secret.json.errors | default([]) | join(' '))
+  no_log: true
+
+- name: Confier le deploiement a ArgoCD
+  kubernetes.core.k8s:
+    template: racine.yaml.j2

@@ -1,0 +1,42 @@
+# Genere par Ansible (role harbor)
+expose:
+  type: ingress
+  tls:
+    enabled: true
+    certSource: none        # certificat par defaut de Traefik
+  ingress:
+    className: traefik
+    hosts:
+      core: {{ registre_harbor }}
+externalURL: https://{{ registre_harbor }}
+
+harborAdminPassword: "{{ harbor_admin_password }}"
+secretKey: "{{ harbor_secret_key }}"
+
+# Volumes ReadWriteOnce : l'ancien pod doit s'arreter avant le nouveau
+updateStrategy:
+  type: Recreate
+
+persistence:
+  persistentVolumeClaim:
+    registry:
+      size: {{ harbor_taille_registre }}
+    jobservice:
+      jobLog:
+        size: 1Gi
+    database:
+      size: 1Gi
+    redis:
+      size: 1Gi
+
+# Trivy est execute dans les pipelines CI/CD : on economise la RAM ici
+trivy:
+  enabled: false
+
+registry:
+  credentials:
+    username: harbor_registry_user
+    password: "{{ harbor_registry_password }}"
+database:
+  internal:
+    password: "{{ harbor_db_password }}"

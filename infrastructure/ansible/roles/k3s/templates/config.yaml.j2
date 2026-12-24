@@ -1,0 +1,18 @@
+# Genere par Ansible (role k3s) - ne pas modifier a la main
+node-ip: {{ ansible_host }}
+flannel-iface: {{ k3s_interface }}
+kubelet-arg:
+  - "max-pods={{ k3s_kubelet_max_pods }}"
+{% if k3s_role == 'server' %}
+advertise-address: {{ k3s_server_ip }}
+tls-san:
+  - {{ k3s_server_ip }}
+  - {{ inventory_hostname }}
+write-kubeconfig-mode: "0600"
+# Le master est reserve a Kubernetes : les applications vont sur les agents
+node-taint:
+  - "node-role.kubernetes.io/control-plane=true:NoSchedule"
+{% else %}
+server: https://{{ k3s_server_ip }}:6443
+token: {{ k3s_token }}
+{% endif %}

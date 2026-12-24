@@ -1,0 +1,74 @@
+# Genere par Ansible (role jenkins)
+controller:
+  numExecutors: 0
+  admin:
+    existingSecret: jenkins-acces
+  javaOpts: "-Xms256m -Xmx640m"
+  resources:
+    requests: {cpu: 50m, memory: 700Mi}
+    limits: {cpu: "2", memory: 1200Mi}
+  additionalPlugins:
+    - ssh-slaves
+    - job-dsl
+    - plain-credentials
+    - ssh-credentials
+  installLatestSpecifiedPlugins: true
+  additionalExistingSecrets:
+    - {name: jenkins-acces, keyName: vault-role-id}
+    - {name: jenkins-acces, keyName: vault-secret-id}
+    - {name: jenkins-acces, keyName: depot-jeton}
+    - {name: jenkins-acces, keyName: agent-cle}
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostName: jenkins.{{ domaine }}
+  JCasC:
+    configScripts:
+      acces: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - string: {id: vault-role-id, scope: GLOBAL, secret: "{{ '${jenkins-acces-vault-role-id}' }}"}
+                  - string: {id: vault-secret-id, scope: GLOBAL, secret: "{{ '${jenkins-acces-vault-secret-id}' }}"}
+                  - usernamePassword: {id: depot-git, scope: GLOBAL, username: pipeline, password: "{{ '${jenkins-acces-depot-jeton}' }}"}
+                  - basicSSHUserPrivateKey:
+                      id: agent-ssh
+                      scope: SYSTEM
+                      username: {{ jenkins_agent_utilisateur }}
+                      privateKeySource:
+                        directEntry: {privateKey: "{{ '${jenkins-acces-agent-cle}' }}"}
+      agent: |
+        jenkins:
+          nodes:
+            - permanent:
+                name: tp-admin
+                labelString: tp-admin
+                numExecutors: 1
+                mode: EXCLUSIVE
+                remoteFS: /home/{{ jenkins_agent_utilisateur }}/runners/jenkins
+                launcher:
+                  ssh:
+                    host: {{ jenkins_agent_ip }}
+                    port: 22
+                    credentialsId: agent-ssh
+                    sshHostKeyVerificationStrategy:
+                      manuallyTrustedKeyVerificationStrategy: {requireInitialManualTrust: false}
+{% if jenkins_pipelines %}
+      pipelines: |
+        jobs:
+{% for p in jenkins_pipelines %}
+          - script: >
+              pipelineJob('{{ p.nom }}') {
+                triggers { scm('H/5 * * * *') }
+                definition { cpsScm {
+                  scm { git { remote { url('{{ p.depot }}'); credentials('depot-git') }; branch('main') } }
+                  scriptPath('Jenkinsfile')
+                } }
+              }
+{% endfor %}
+{% endif %}
+agent:
+  enabled: false
+persistence:
+  size: 4Gi

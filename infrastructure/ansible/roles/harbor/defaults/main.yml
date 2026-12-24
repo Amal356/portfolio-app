@@ -1,0 +1,9 @@
+---
+harbor_chart_version: 1.20.0
+harbor_namespace: harbor
+harbor_taille_registre: 8Gi
+harbor_projets: "{{ applications }}"
+harbor_admin_password: "{{ lookup('ansible.builtin.password', secrets_dir + '/harbor-admin', length=20, chars=['ascii_letters', 'digits']) }}"
+harbor_db_password: "{{ lookup('ansible.builtin.password', secrets_dir + '/harbor-db', length=20, chars=['ascii_letters', 'digits']) }}"
+harbor_registry_password: "{{ lookup('ansible.builtin.password', secrets_dir + '/harbor-registry', length=20, chars=['ascii_letters', 'digits']) }}"
+harbor_secret_key: "{{ lookup('ansible.builtin.password', secrets_dir + '/harbor-secretkey', length=16, chars=['ascii_letters', 'digits']) }}"

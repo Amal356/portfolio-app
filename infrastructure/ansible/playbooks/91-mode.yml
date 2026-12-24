@@ -1,0 +1,9 @@
+---
+# ansible-playbook playbooks/91-mode.yml -e mode_choisi=ci
+# Modes : ci (SonarQube, Jenkins), supervision (Prometheus, Grafana, traces), leger
+- name: Choisir les outils actifs
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - mode

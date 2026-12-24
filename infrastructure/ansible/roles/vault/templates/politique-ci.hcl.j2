@@ -1,0 +1,2 @@
+# Les pipelines lisent uniquement les secrets reserves a la CI/CD
+path "secret/data/ci/*" { capabilities = ["read"] }

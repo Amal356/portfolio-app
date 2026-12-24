@@ -1,0 +1,47 @@
+---
+# A lancer apres chaque demarrage des VM : Vault redemarre toujours scelle
+# Une VM mise en pause (veille du PC) garde une horloge en retard :
+# les graphiques, les traces et les certificats deviennent alors incoherents.
+- name: Remettre les horloges a l'heure
+  hosts: k3s_cluster:localhost
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Synchroniser l'horloge avec Internet
+      ansible.builtin.shell: |
+        if command -v chronyc >/dev/null; then
+          systemctl restart chrony && chronyc waitsync 12 0.5
+        else
+          systemctl restart systemd-timesyncd && sleep 10
+        fi
+      changed_when: false
+
+- name: Remettre la plateforme en service
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Attendre que les noeuds soient prets
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=20s
+      register: noeuds
+      until: noeuds.rc == 0
+      retries: 60
+      delay: 5
+      changed_when: false
+
+    - name: Desceller Vault
+      ansible.builtin.include_role:
+        name: vault
+        tasks_from: descellement
+
+    - name: Attendre que Harbor et ArgoCD repondent
+      ansible.builtin.uri:
+        url: "{{ item }}"
+        ca_path: "{{ pki_ca_cert }}"
+      loop:
+        - "https://{{ registre_harbor }}/api/v2.0/health"
+        - "https://argocd.{{ domaine }}/healthz"
+      register: sante
+      until: sante.status == 200 and (sante.json.status | default('healthy')) == 'healthy'
+      retries: 60
+      delay: 10

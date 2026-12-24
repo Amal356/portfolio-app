@@ -1,0 +1,10 @@
+# Genere par Ansible (role confiance_registre)
+# K3s fait confiance au certificat de notre registre Harbor prive
+mirrors:
+  "{{ registre_harbor }}":
+    endpoint:
+      - "https://{{ registre_harbor }}"
+configs:
+  "{{ registre_harbor }}":
+    tls:
+      ca_file: {{ confiance_registre_ca }}

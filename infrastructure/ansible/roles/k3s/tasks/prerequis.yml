@@ -1,0 +1,24 @@
+---
+- name: Declarer les modules noyau
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k3s.conf
+    content: "{{ k3s_modules | join('\n') }}\n"
+    mode: "0644"
+
+- name: Charger les modules noyau
+  ansible.builtin.command: "modprobe {{ item }}"
+  loop: "{{ k3s_modules }}"
+  changed_when: false
+
+- name: Configurer les parametres reseau du noyau
+  ansible.builtin.template:
+    src: sysctl.conf.j2
+    dest: /etc/sysctl.d/90-k3s.conf
+    mode: "0644"
+  notify: Appliquer sysctl
+
+- name: Creer le dossier de configuration K3s
+  ansible.builtin.file:
+    path: "{{ k3s_config_dir }}"
+    state: directory
+    mode: "0755"

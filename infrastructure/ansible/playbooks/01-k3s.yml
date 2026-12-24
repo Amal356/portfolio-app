@@ -1,0 +1,61 @@
+---
+- name: Installer le control plane K3s
+  hosts: k3s_server
+  roles:
+    - role: k3s
+      vars:
+        k3s_role: server
+
+- name: Attendre l'API Kubernetes
+  hosts: k3s_server
+  gather_facts: false
+  tasks:
+    - name: Tester l'API
+      ansible.builtin.command: k3s kubectl get --raw /readyz
+      register: api
+      until: api.rc == 0
+      retries: 30
+      delay: 5
+      changed_when: false
+
+- name: Installer les agents K3s
+  hosts: k3s_agents
+  roles:
+    - role: k3s
+      vars:
+        k3s_role: agent
+
+- name: Preparer le poste d'administration
+  hosts: localhost
+  roles:
+    - outils_admin
+
+- name: Verifier le cluster
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Attendre que les noeuds soient Ready
+      ansible.builtin.command: "kubectl wait --for=condition=Ready node/{{ item }} --timeout=10s"
+      loop: "{{ groups['k3s_cluster'] }}"
+      register: noeuds
+      until: noeuds.rc == 0
+      retries: 18
+      delay: 5
+      changed_when: false
+
+    # K3s n'applique "node-taint" qu'a la creation du noeud : on le garantit ici
+    - name: Reserver le master a Kubernetes
+      ansible.builtin.command: >-
+        kubectl taint nodes {{ groups['k3s_server'][0] }}
+        node-role.kubernetes.io/control-plane=true:NoSchedule --overwrite
+      changed_when: false
+
+    - name: Lister les noeuds
+      ansible.builtin.command: kubectl get nodes -o wide
+      register: liste
+      changed_when: false
+
+    - name: Afficher le resultat
+      ansible.builtin.debug:
+        var: liste.stdout_lines

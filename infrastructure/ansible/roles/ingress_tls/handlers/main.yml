@@ -1,0 +1,4 @@
+---
+- name: Redemarrer CoreDNS
+  ansible.builtin.command: kubectl -n kube-system rollout restart deployment/coredns
+  changed_when: true

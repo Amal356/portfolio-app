@@ -1,0 +1,30 @@
+---
+- name: Installer Docker et Buildx
+  ansible.builtin.apt:
+    name: [docker.io, docker-buildx]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Limiter la taille des journaux des conteneurs
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "10m", "max-file": "3" }
+      }
+    mode: "0644"
+  notify: Redemarrer Docker
+
+- name: Autoriser l'utilisateur a lancer Docker
+  ansible.builtin.user:
+    name: "{{ docker_utilisateur }}"
+    groups: docker
+    append: true
+
+- name: Demarrer Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true

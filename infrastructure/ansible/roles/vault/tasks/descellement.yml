@@ -1,0 +1,44 @@
+---
+# "vault status" repond 0 (descelle) ou 2 (scelle)
+- name: Attendre que Vault demarre
+  ansible.builtin.command: kubectl -n {{ vault_namespace }} exec vault-0 -c vault -- vault status -format=json
+  register: vault_etat
+  until: vault_etat.rc in [0, 2] and '"initialized"' in vault_etat.stdout
+  retries: 60
+  delay: 10
+  changed_when: false
+  failed_when: vault_etat.rc not in [0, 2]
+
+- name: Initialiser Vault (premiere fois seulement)
+  ansible.builtin.command: >-
+    kubectl -n {{ vault_namespace }} exec vault-0 -c vault --
+    vault operator init -key-shares=1 -key-threshold=1 -format=json
+  register: vault_init
+  when: not (vault_etat.stdout | from_json).initialized
+  changed_when: true
+  no_log: true
+
+- name: Conserver la cle de descellement hors du depot Git
+  ansible.builtin.copy:
+    content: "{{ vault_init.stdout }}"
+    dest: "{{ vault_init_file }}"
+    mode: "0600"
+  when: vault_init is not skipped
+  no_log: true
+
+- name: Desceller Vault
+  ansible.builtin.command: >-
+    kubectl -n {{ vault_namespace }} exec vault-0 -c vault --
+    vault operator unseal {{ (lookup('ansible.builtin.file', vault_init_file) | from_json).unseal_keys_b64[0] }}
+  when: (vault_etat.stdout | from_json).sealed
+  changed_when: true
+  no_log: true
+
+- name: Attendre que Vault soit accessible en HTTPS
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/sys/health"
+    ca_path: "{{ pki_ca_cert }}"
+  register: vault_sante
+  until: vault_sante.status == 200
+  retries: 30
+  delay: 5

@@ -1,0 +1,7 @@
+---
+# Construction des images et futur runner CI/CD
+- name: Installer Docker sur le poste d'administration
+  hosts: localhost
+  become: true
+  roles:
+    - docker

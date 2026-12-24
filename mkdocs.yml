@@ -1,0 +1,8 @@
+site_name: portfolio
+nav:
+  - Présentation: index.md
+  - Pipeline CI/CD: pipeline.md
+  - Déploiement: deploiement.md
+  - Supervision: supervision.md
+plugins:
+  - techdocs-core

@@ -1,0 +1,4 @@
+---
+# "server" (control plane) ou "agent" (worker)
+k3s_role: agent
+k3s_kubelet_max_pods: 110

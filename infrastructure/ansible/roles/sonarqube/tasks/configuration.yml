@@ -1,0 +1,95 @@
+---
+- name: Verifier si le mot de passe a deja ete change
+  ansible.builtin.uri:
+    url: "{{ sonarqube_url }}/api/authentication/validate"
+    ca_path: "{{ pki_ca_cert }}"
+    user: admin
+    password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+  register: sonarqube_connexion
+  no_log: true
+
+- name: Remplacer le mot de passe par defaut
+  ansible.builtin.uri:
+    url: "{{ sonarqube_url }}/api/users/change_password"
+    method: POST
+    ca_path: "{{ pki_ca_cert }}"
+    user: admin
+    password: admin
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body: {login: admin, previousPassword: admin, password: "{{ sonarqube_admin_password }}"}
+    status_code: 204
+  when: not sonarqube_connexion.json.valid
+  changed_when: true
+  no_log: true
+
+- name: Conserver le mot de passe hors du depot Git
+  ansible.builtin.copy:
+    content: "{{ sonarqube_admin_password }}"
+    dest: "{{ secrets_dir }}/sonarqube-admin"
+    mode: "0600"
+  no_log: true
+
+- name: Creer les projets SonarQube
+  ansible.builtin.import_tasks: projets.yml
+
+- name: Chercher le jeton des pipelines
+  ansible.builtin.stat:
+    path: "{{ secrets_dir }}/sonarqube-token-ci"
+  register: sonarqube_jeton_fichier
+
+- name: Creer le jeton des pipelines
+  ansible.builtin.uri:
+    url: "{{ sonarqube_url }}/api/user_tokens/generate"
+    method: POST
+    ca_path: "{{ pki_ca_cert }}"
+    user: admin
+    password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body: {name: "ci-{{ ansible_facts['date_time']['epoch'] }}", type: GLOBAL_ANALYSIS_TOKEN}
+  register: sonarqube_jeton
+  when: not sonarqube_jeton_fichier.stat.exists
+  changed_when: true
+  no_log: true
+
+- name: Conserver le jeton hors du depot Git
+  ansible.builtin.copy:
+    content: "{{ sonarqube_jeton.json.token }}"
+    dest: "{{ secrets_dir }}/sonarqube-token-ci"
+    mode: "0600"
+  when: sonarqube_jeton is not skipped
+  no_log: true
+
+# Vault se reverrouille des que son pod redemarre : on le rouvre si besoin
+- name: S'assurer que Vault est ouvert
+  ansible.builtin.include_role:
+    name: vault
+    tasks_from: descellement
+
+- name: Verifier si Vault contient deja l'acces a SonarQube
+  ansible.builtin.uri:
+    url: "https://vault.{{ domaine }}/v1/secret/data/ci/sonarqube"
+    headers:
+      X-Vault-Token: "{{ (lookup('ansible.builtin.file', secrets_dir + '/vault-init.json') | from_json).root_token }}"
+    ca_path: "{{ pki_ca_cert }}"
+    status_code: [200, 404]
+  register: sonarqube_vault
+  no_log: true
+
+- name: Ranger l'acces a SonarQube dans Vault
+  ansible.builtin.uri:
+    url: "https://vault.{{ domaine }}/v1/secret/data/ci/sonarqube"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ (lookup('ansible.builtin.file', secrets_dir + '/vault-init.json') | from_json).root_token }}"
+    ca_path: "{{ pki_ca_cert }}"
+    body_format: json
+    body:
+      data:
+        url: "{{ sonarqube_url }}"
+        token: "{{ lookup('ansible.builtin.file', secrets_dir + '/sonarqube-token-ci') }}"
+  when: sonarqube_vault.status == 404 or sonarqube_jeton is not skipped
+  changed_when: true
+  no_log: true

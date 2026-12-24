@@ -1,0 +1,69 @@
+---
+- name: Lire le token du cluster sur le master
+  ansible.builtin.slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  delegate_to: "{{ groups['k3s_server'][0] }}"
+  register: k3s_token_file
+  when: k3s_role == 'agent'
+  no_log: true
+
+- name: Memoriser le token
+  ansible.builtin.set_fact:
+    k3s_token: "{{ k3s_token_file.content | b64decode | trim }}"
+  when: k3s_role == 'agent'
+  no_log: true
+
+- name: Generer la configuration K3s
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ k3s_config_dir }}/config.yaml"
+    mode: "0600"
+  diff: false
+  notify: Redemarrer k3s
+
+- name: Verifier la version installee
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_installed
+  changed_when: false
+  failed_when: false
+
+- name: Verifier que le service systemd existe
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ k3s_service }}.service"
+  register: k3s_unit
+
+# Une installation interrompue peut laisser le binaire sans le service :
+# on verifie donc les deux avant de decider de ne rien faire.
+- name: Decider si l'installation est necessaire
+  ansible.builtin.set_fact:
+    k3s_a_installer: "{{ (k3s_version not in (k3s_installed.stdout | default(''))) or not k3s_unit.stat.exists }}"
+
+- name: Telecharger le script d'installation officiel
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: "{{ k3s_install_script }}"
+    mode: "0755"
+  register: k3s_download
+  until: k3s_download is succeeded
+  retries: 3
+  delay: 5
+  when: k3s_a_installer | bool
+
+- name: Installer K3s {{ k3s_version }}
+  ansible.builtin.command: "{{ k3s_install_script }}"
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: "{{ k3s_role }}"
+    INSTALL_K3S_SKIP_START: "true"
+  when: k3s_a_installer | bool
+  changed_when: true
+  notify: Redemarrer k3s
+
+- name: Demarrer K3s maintenant
+  ansible.builtin.meta: flush_handlers
+
+- name: Verifier que le service est actif et active au demarrage
+  ansible.builtin.systemd_service:
+    name: "{{ k3s_service }}"
+    state: started
+    enabled: true

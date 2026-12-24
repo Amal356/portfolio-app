@@ -1,0 +1,11 @@
+# Genere par Ansible (role opentelemetry) : stockage des traces
+fullnameOverride: tempo
+tempo:
+  retention: 24h
+  reportingEnabled: false
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {memory: 640Mi}
+persistence:
+  enabled: true
+  size: 2Gi

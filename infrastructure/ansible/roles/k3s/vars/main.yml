@@ -1,0 +1,7 @@
+---
+k3s_config_dir: /etc/rancher/k3s
+k3s_install_script: /usr/local/sbin/k3s-install.sh
+k3s_service: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"
+k3s_modules:
+  - overlay
+  - br_netfilter

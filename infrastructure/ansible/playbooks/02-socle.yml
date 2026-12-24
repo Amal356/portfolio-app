@@ -1,0 +1,51 @@
+---
+# Socle GitOps : HTTPS, registre d'images Harbor, ArgoCD
+- name: Preparer le poste d'administration et les certificats
+  hosts: localhost
+  become: false
+  roles:
+    - outils_admin
+    - pki
+
+- name: Faire confiance au registre Harbor sur le poste d'administration
+  hosts: localhost
+  gather_facts: false
+  become: true
+  roles:
+    - confiance_registre
+
+# Un noeud a la fois : le cluster reste disponible
+- name: Faire confiance au registre Harbor sur les noeuds
+  hosts: k3s_cluster
+  gather_facts: false
+  serial: 1
+  roles:
+    - confiance_registre
+
+- name: Attendre que le cluster soit pret
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Attendre les noeuds
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=20s
+      register: attente
+      until: attente.rc == 0
+      retries: 15
+      delay: 5
+      changed_when: false
+
+- name: Deployer le HTTPS et ArgoCD
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - ingress_tls
+    - argocd
+
+- name: Deployer Harbor
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - harbor

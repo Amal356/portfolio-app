@@ -1,0 +1,21 @@
+---
+- name: "Regler les services de {{ mode_groupe.key }}"
+  ansible.builtin.command: >-
+    kubectl -n {{ mode_groupe.key }} scale deployment --all --replicas={{ mode_groupe.value }}
+  register: mode_deploiements
+  changed_when: "'scaled' in mode_deploiements.stdout"
+  failed_when: mode_deploiements.rc != 0 and 'no objects passed' not in mode_deploiements.stderr
+
+# L'operateur Prometheus relancerait aussitot Prometheus s'il tournait encore
+- name: Attendre l'arret de l'operateur Prometheus
+  ansible.builtin.command: >-
+    kubectl -n monitoring wait --for=delete pod -l app=kube-prometheus-stack-operator --timeout=120s
+  when: mode_groupe.key == 'monitoring' and mode_groupe.value == 0
+  changed_when: false
+
+- name: "Regler les bases et stockages de {{ mode_groupe.key }}"
+  ansible.builtin.command: >-
+    kubectl -n {{ mode_groupe.key }} scale statefulset --all --replicas={{ mode_groupe.value }}
+  register: mode_etats
+  changed_when: "'scaled' in mode_etats.stdout"
+  failed_when: mode_etats.rc != 0 and 'no objects passed' not in mode_etats.stderr

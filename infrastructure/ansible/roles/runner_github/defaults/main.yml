@@ -1,0 +1,10 @@
+---
+runner_github_version: 2.339.1
+# Un runner par depot : GitHub ne permet pas de le partager sur un compte personnel
+runner_github_dossier: "{{ lookup('env', 'HOME') }}/runners/{{ runner_github_depot | regex_replace('^https://github.com/', '') | replace('/', '-') }}"
+runner_github_archive: "actions-runner-linux-x64-{{ runner_github_version }}.tar.gz"
+runner_github_depot: ""
+# Vide : le jeton d'inscription est demande a GitHub avec l'acces range dans Vault
+runner_github_jeton: ""
+runner_github_api: "https://api.github.com/repos/{{ runner_github_depot | regex_replace('^https://github.com/', '') }}"
+runner_github_cache: "{{ lookup('env', 'HOME') }}/.cache/runner-github"

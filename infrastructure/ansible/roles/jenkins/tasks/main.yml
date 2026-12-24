@@ -1,0 +1,63 @@
+---
+- name: Installer Java pour l'agent Jenkins
+  ansible.builtin.apt:
+    name: openjdk-25-jre-headless
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+- name: Creer la cle SSH de l'agent
+  community.crypto.openssh_keypair:
+    path: "{{ jenkins_agent_cle }}"
+    type: ed25519
+    mode: "0600"
+  register: jenkins_cle
+
+- name: Autoriser Jenkins a se connecter a l'agent
+  ansible.posix.authorized_key:
+    user: "{{ jenkins_agent_utilisateur }}"
+    key: "{{ jenkins_cle.public_key }}"
+    comment: jenkins
+
+- name: Lire l'acces des pipelines a Vault
+  ansible.builtin.include_role:
+    name: acces_ci
+
+- name: Creer l'espace de noms de Jenkins
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ jenkins_namespace }}"
+
+- name: Lire l'acces a GitHub dans Vault
+  ansible.builtin.include_role:
+    name: vault
+    tasks_from: lire
+  vars:
+    vault_chemin: backstage/github
+
+- name: Ranger les secrets de Jenkins
+  kubernetes.core.k8s:
+    template: secrets.yaml.j2
+  no_log: true
+
+- name: Deployer Jenkins avec Helm
+  kubernetes.core.helm:
+    name: jenkins
+    chart_ref: jenkins
+    chart_repo_url: https://charts.jenkins.io
+    chart_version: "{{ jenkins_chart_version }}"
+    release_namespace: "{{ jenkins_namespace }}"
+    values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+    wait: true
+    timeout: 20m
+
+- name: Attendre que Jenkins reponde
+  ansible.builtin.uri:
+    url: "{{ jenkins_url }}/login"
+    ca_path: "{{ pki_ca_cert }}"
+  register: jenkins_sante
+  until: jenkins_sante.status == 200
+  retries: 60
+  delay: 10

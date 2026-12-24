@@ -1,0 +1,12 @@
+---
+- name: Deployer SonarQube
+  hosts: localhost
+  gather_facts: true
+  gather_subset: [min, date_time]
+  become: false
+  roles:
+    # Libere la memoire occupee par la supervision
+    - role: mode
+      vars:
+        mode_choisi: ci
+    - sonarqube

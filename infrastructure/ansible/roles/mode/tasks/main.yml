@@ -1,0 +1,14 @@
+---
+- name: Verifier le mode demande
+  ansible.builtin.assert:
+    that: mode_choisi in mode_groupes
+    fail_msg: "Ajoutez -e mode_choisi=ci, supervision ou leger"
+    quiet: true
+
+# Les pauses d'abord, pour liberer la memoire avant de demarrer le reste
+- name: Mettre en pause puis reveiller les groupes d'outils
+  ansible.builtin.include_tasks: groupe.yml
+  loop: "{{ mode_groupes[mode_choisi] | dict2items | sort(attribute='value') }}"
+  loop_control:
+    loop_var: mode_groupe
+    label: "{{ mode_groupe.key }} : {{ 'actif' if mode_groupe.value else 'en pause' }}"

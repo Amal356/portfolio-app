@@ -1,0 +1,11 @@
+---
+jenkins_chart_version: 5.15.25
+jenkins_namespace: jenkins
+jenkins_url: "https://jenkins.{{ domaine }}"
+jenkins_admin_password: "{{ lookup('ansible.builtin.password', secrets_dir + '/jenkins-admin', length=20, chars=['ascii_letters', 'digits']) }}"
+# Les pipelines s'executent sur le poste d'administration, comme pour GitHub et GitLab
+jenkins_agent_ip: 192.168.56.200
+jenkins_agent_utilisateur: "{{ lookup('env', 'USER') }}"
+jenkins_agent_cle: "{{ secrets_dir }}/jenkins-agent"
+# Depots dont le Jenkinsfile est execute : [{nom: portfolio, depot: https://...}]
+jenkins_pipelines: []

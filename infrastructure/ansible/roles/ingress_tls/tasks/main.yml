@@ -1,0 +1,12 @@
+---
+- name: Resoudre les noms des outils depuis les pods
+  kubernetes.core.k8s:
+    state: present
+    template: coredns-custom.yaml.j2
+  notify: Redemarrer CoreDNS
+
+- name: Installer le certificat par defaut de Traefik
+  kubernetes.core.k8s:
+    state: present
+    template: tls.yaml.j2
+  no_log: true

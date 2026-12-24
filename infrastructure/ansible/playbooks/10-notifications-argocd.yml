@@ -1,0 +1,8 @@
+---
+# Messages Slack a chaque deploiement reussi ou en echec
+- name: Activer les notifications d'ArgoCD
+  hosts: localhost
+  gather_facts: false
+  become: false
+  roles:
+    - argocd

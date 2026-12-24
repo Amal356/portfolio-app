@@ -1,0 +1,34 @@
+# Genere par Ansible (role vault)
+server:
+  standalone:
+    enabled: true
+  dataStorage:
+    size: 1Gi
+  resources:
+    requests: {cpu: 25m, memory: 96Mi}
+    limits: {memory: 512Mi}
+  # Controle par HTTP : bien plus leger que la commande "vault status",
+  # qui depassait son delai quand les pipelines chargeaient les machines
+  readinessProbe:
+    enabled: true
+    path: /v1/sys/health?standbyok=true
+    port: 8200
+    periodSeconds: 10
+    timeoutSeconds: 10
+    failureThreshold: 6
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - host: vault.{{ domaine }}
+ui:
+  enabled: true
+# Injecte les secrets dans les pods annotes
+injector:
+  enabled: true
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+  agentDefaults:
+    cpuRequest: 10m
+    memRequest: 32Mi

@@ -1,0 +1,8 @@
+---
+vault_chart_version: 0.35.0
+vault_namespace: vault
+vault_url: "https://vault.{{ domaine }}"
+# Cle de descellement et jeton root : uniquement sur le poste d'administration
+vault_init_file: "{{ secrets_dir }}/vault-init.json"
+# Applications autorisees a lire leurs secrets depuis Kubernetes
+vault_applications: "{{ applications + ['backstage'] }}"

@@ -1,0 +1,2 @@
+---
+acces_ci_fichier: "{{ secrets_dir }}/vault-approle-ci"

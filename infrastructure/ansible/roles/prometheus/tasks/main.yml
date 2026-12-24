@@ -1,0 +1,42 @@
+---
+- name: Creer l'espace de noms de supervision
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ prometheus_namespace }}"
+
+- name: Creer le compte administrateur de Grafana
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: grafana-admin
+        namespace: "{{ prometheus_namespace }}"
+      stringData:
+        admin-user: admin
+        admin-password: "{{ prometheus_grafana_password }}"
+  no_log: true
+
+- name: Deployer Prometheus et Grafana avec Helm
+  kubernetes.core.helm:
+    name: kps
+    chart_ref: kube-prometheus-stack
+    chart_repo_url: https://prometheus-community.github.io/helm-charts
+    chart_version: "{{ prometheus_chart_version }}"
+    release_namespace: "{{ prometheus_namespace }}"
+    values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+    wait: true
+    timeout: 20m
+
+- name: Attendre que Grafana et Prometheus repondent
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    ca_path: "{{ pki_ca_cert }}"
+  loop:
+    - "https://grafana.{{ domaine }}/api/health"
+    - "https://prometheus.{{ domaine }}/-/ready"
+  register: prometheus_sante
+  until: prometheus_sante.status == 200
+  retries: 40
+  delay: 10

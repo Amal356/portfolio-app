@@ -1,0 +1,6 @@
+---
+outils_admin_kubectl_version: "{{ k3s_version | split('+') | first }}"
+outils_admin_kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/config"
+# Helm 3 : version prise en charge par la collection kubernetes.core d'Ansible 13
+outils_admin_helm_version: v3.22.2
+outils_admin_helm_archive: "helm-{{ outils_admin_helm_version }}-linux-amd64.tar.gz"

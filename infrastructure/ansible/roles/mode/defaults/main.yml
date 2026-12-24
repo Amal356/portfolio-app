@@ -1,0 +1,8 @@
+---
+# Groupes d'outils actifs (1) ou en pause (0) selon le mode choisi.
+# Rien n'est supprime : seules les copies en marche passent a zero.
+mode_choisi: ""
+mode_groupes:
+  ci: {monitoring: 0, sonarqube: 1, jenkins: 1}
+  supervision: {monitoring: 1, sonarqube: 0, jenkins: 0}
+  leger: {monitoring: 0, sonarqube: 0, jenkins: 0}

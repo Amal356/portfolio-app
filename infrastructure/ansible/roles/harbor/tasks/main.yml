@@ -1,0 +1,26 @@
+---
+- name: Deployer Harbor avec Helm
+  kubernetes.core.helm:
+    name: harbor
+    chart_ref: harbor
+    chart_repo_url: https://helm.goharbor.io
+    chart_version: "{{ harbor_chart_version }}"
+    release_namespace: "{{ harbor_namespace }}"
+    create_namespace: true
+    values: "{{ lookup('ansible.builtin.template', 'values.yaml.j2') | from_yaml }}"
+    wait: true
+    timeout: 20m
+  no_log: "{{ harbor_masquer | default(true) }}"
+
+- name: Attendre que l'API Harbor reponde
+  ansible.builtin.uri:
+    url: "https://{{ registre_harbor }}/api/v2.0/health"
+    ca_path: "{{ pki_ca_cert }}"
+    return_content: true
+  register: harbor_sante
+  until: harbor_sante.status == 200 and harbor_sante.json.status == 'healthy'
+  retries: 40
+  delay: 10
+
+- name: Creer les projets Harbor
+  ansible.builtin.import_tasks: projets.yml

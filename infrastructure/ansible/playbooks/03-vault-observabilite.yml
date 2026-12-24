@@ -1,0 +1,17 @@
+---
+- name: Deployer Vault
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tags: [vault]
+  roles:
+    - vault
+
+- name: Deployer la supervision et le tracage
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tags: [supervision]
+  roles:
+    - prometheus
+    - opentelemetry

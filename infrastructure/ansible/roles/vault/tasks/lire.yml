@@ -1,0 +1,19 @@
+---
+# Lit secret/<vault_chemin> avec le compte d'administration : resultat dans vault_lu
+- name: Lire un secret de Vault
+  ansible.builtin.uri:
+    url: "{{ vault_url }}/v1/secret/data/{{ vault_chemin }}"
+    headers:
+      X-Vault-Token: "{{ (lookup('ansible.builtin.file', vault_init_file) | from_json).root_token }}"
+    ca_path: "{{ pki_ca_cert }}"
+    status_code: [200, 404]
+  register: vault_reponse
+  until: vault_reponse.status in [200, 404]
+  retries: 12
+  delay: 5
+  no_log: true
+
+- name: Conserver la valeur lue
+  ansible.builtin.set_fact:
+    vault_lu: "{{ (vault_reponse.json.data | default({})).data | default({}, true) }}"
+  no_log: true

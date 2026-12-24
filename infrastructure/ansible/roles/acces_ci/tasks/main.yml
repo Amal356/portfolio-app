@@ -1,0 +1,43 @@
+---
+# Les plateformes CI/CD ne connaissent que ces deux valeurs.
+# Tous les autres secrets restent dans Vault.
+- name: S'assurer que Vault est ouvert
+  ansible.builtin.include_role:
+    name: vault
+    tasks_from: descellement
+
+- name: Chercher les identifiants des pipelines
+  ansible.builtin.stat:
+    path: "{{ acces_ci_fichier }}"
+  register: acces_ci_existant
+
+- name: Creer les identifiants des pipelines dans Vault
+  when: not acces_ci_existant.stat.exists
+  block:
+    - name: Lire l'identifiant du role
+      ansible.builtin.uri:
+        url: "https://vault.{{ domaine }}/v1/auth/approle/role/ci/role-id"
+        headers:
+          X-Vault-Token: "{{ (lookup('ansible.builtin.file', secrets_dir + '/vault-init.json') | from_json).root_token }}"
+        ca_path: "{{ pki_ca_cert }}"
+      register: acces_ci_role
+      no_log: true
+
+    - name: Generer le secret du role
+      ansible.builtin.uri:
+        url: "https://vault.{{ domaine }}/v1/auth/approle/role/ci/secret-id"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ (lookup('ansible.builtin.file', secrets_dir + '/vault-init.json') | from_json).root_token }}"
+        ca_path: "{{ pki_ca_cert }}"
+      register: acces_ci_secret
+      no_log: true
+
+    - name: Conserver les identifiants hors du depot Git
+      ansible.builtin.copy:
+        content: |
+          VAULT_ROLE_ID={{ acces_ci_role.json.data.role_id }}
+          VAULT_SECRET_ID={{ acces_ci_secret.json.data.secret_id }}
+        dest: "{{ acces_ci_fichier }}"
+        mode: "0600"
+      no_log: true

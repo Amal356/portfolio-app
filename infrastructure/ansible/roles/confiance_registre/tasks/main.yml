@@ -1,0 +1,24 @@
+---
+- name: Installer le certificat de notre autorite
+  ansible.builtin.copy:
+    src: "{{ pki_ca_cert }}"
+    dest: "{{ confiance_registre_ca }}"
+    mode: "0644"
+  notify: Mettre a jour les autorites
+
+- name: Declarer les noms des outils dans /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} OUTILS TP BACKSTAGE"
+    block: |
+      {% for nom in sous_domaines %}
+      {{ ingress_ip }} {{ nom }}.{{ domaine }}
+      {% endfor %}
+
+- name: Configurer l'acces de K3s a Harbor
+  ansible.builtin.template:
+    src: registries.yaml.j2
+    dest: /etc/rancher/k3s/registries.yaml
+    mode: "0600"
+  when: confiance_registre_est_noeud | bool
+  notify: Redemarrer k3s

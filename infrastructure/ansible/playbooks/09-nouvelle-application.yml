@@ -1,0 +1,84 @@
+---
+# Relie a la plateforme une application creee avec Backstage :
+#   ansible-playbook playbooks/09-nouvelle-application.yml \
+#     -e application_nom=NOM -e application_adresse=https://github.com/COMPTE/DEPOT
+- name: Relier une application a la plateforme
+  hosts: localhost
+  gather_facts: false
+  become: false
+  vars:
+    application_depot: "{{ application_adresse }}.git"
+  pre_tasks:
+    - name: Verifier les parametres
+      ansible.builtin.assert:
+        that:
+          - application_nom is defined and application_nom is match('^[a-z][a-z0-9-]+$')
+          - application_adresse is defined
+          - application_adresse is match('^https://(github|gitlab)\\.com/[^/]+/[^/]+$')
+          - not application_adresse.endswith('.git')
+        fail_msg: "Ajoutez -e application_nom=NOM -e application_adresse=https://github.com/COMPTE/DEPOT"
+        quiet: true
+  roles:
+    # SonarQube doit etre actif pour creer le projet et lancer le pipeline
+    - role: mode
+      vars:
+        mode_choisi: ci
+  tasks:
+    - name: Attendre SonarQube
+      ansible.builtin.uri:
+        url: "https://sonarqube.{{ domaine }}/api/system/status"
+        ca_path: "{{ pki_ca_cert }}"
+      register: sonarqube_etat
+      until: sonarqube_etat.status == 200 and sonarqube_etat.json.status == 'UP'
+      retries: 90
+      delay: 10
+
+    - name: Ouvrir Vault si besoin
+      ansible.builtin.include_role:
+        name: vault
+        tasks_from: descellement
+
+    - name: Creer la politique Vault de l'application
+      ansible.builtin.include_role:
+        name: vault
+        tasks_from: configuration
+      vars:
+        vault_applications: ["{{ application_nom }}"]
+
+    - name: Creer le projet Harbor
+      ansible.builtin.include_role:
+        name: harbor
+        tasks_from: projets
+      vars:
+        harbor_projets: ["{{ application_nom }}"]
+
+    - name: Creer le projet SonarQube
+      ansible.builtin.include_role:
+        name: sonarqube
+        tasks_from: projets
+      vars:
+        sonarqube_projets: ["{{ application_nom }}"]
+
+    - name: Deployer avec ArgoCD
+      ansible.builtin.include_role:
+        name: application
+
+    - name: Relier le pipeline GitHub Actions
+      ansible.builtin.include_role:
+        name: runner_github
+      vars:
+        runner_github_depot: "{{ application_adresse }}"
+      when: application_adresse is match('https://github.com/')
+
+    - name: Relier le pipeline GitLab CI
+      ansible.builtin.include_role:
+        name: runner_gitlab
+      vars:
+        runner_gitlab_depot: "{{ application_adresse }}"
+      when: application_adresse is match('https://gitlab.com/')
+
+    - name: Afficher la suite
+      ansible.builtin.debug:
+        msg:
+          - "Application : https://{{ application_nom }}.{{ domaine }}"
+          - "Pipeline    : {{ application_adresse }}{{ '/actions' if 'github.com' in application_adresse else '/-/pipelines' }}"

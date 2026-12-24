@@ -1,0 +1,19 @@
+---
+- name: Creer les projets
+  ansible.builtin.uri:
+    url: "{{ sonarqube_url }}/api/projects/create"
+    method: POST
+    ca_path: "{{ pki_ca_cert }}"
+    user: admin
+    password: "{{ sonarqube_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body: {project: "{{ item }}", name: "{{ item }}", mainBranch: main}
+    status_code: [200, 400]
+  loop: "{{ sonarqube_projets }}"
+  register: sonarqube_projet
+  changed_when: sonarqube_projet.status == 200
+  failed_when: >-
+    sonarqube_projet.status != 200 and
+    'already exists' not in (sonarqube_projet.json.errors | default([]) | map(attribute='msg') | join(' '))
+  no_log: true

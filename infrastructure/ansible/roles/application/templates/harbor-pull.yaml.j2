@@ -1,0 +1,10 @@
+{% set robot = lookup('ansible.builtin.file', secrets_dir + '/harbor-robot-' + application_nom + '-lecture.json') | from_json %}
+{% set acces = {'username': robot.name, 'password': robot.secret, 'auth': (robot.name + ':' + robot.secret) | b64encode} %}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: harbor-pull
+  namespace: {{ application_nom }}
+type: kubernetes.io/dockerconfigjson
+data:
+  .dockerconfigjson: {{ {'auths': {registre_harbor: acces}} | to_json | b64encode }}
